@@ -366,12 +366,19 @@ function buildLaunchArgs(): string[] {
   return args;
 }
 
-function createLaunchConfig(): Parameters<typeof electron.launch>[0] {
+export interface LaunchElectronAppOptions {
+  /** Where and at what size to record video. Defaults to a temp folder at Playwright's default size. */
+  recordVideo?: { dir: string; size?: { width: number; height: number } };
+  /** Extra command-line switches appended after the default ones. Defaults to none. */
+  extraArgs?: string[];
+}
+
+function createLaunchConfig(options: LaunchElectronAppOptions = {}): Parameters<typeof electron.launch>[0] {
   const electronEnv = prepareElectronEnv();
-  const recordVideo = { dir: join(tmpdir(), 'kaiden-test-videos') };
+  const recordVideo = options.recordVideo ?? { dir: join(tmpdir(), 'kaiden-test-videos') };
 
   setupTestConfigDir(electronEnv);
-  const args = buildLaunchArgs();
+  const args = [...buildLaunchArgs(), ...(options.extraArgs ?? [])];
 
   if (isProductionMode) {
     return {
@@ -393,8 +400,8 @@ function createLaunchConfig(): Parameters<typeof electron.launch>[0] {
   };
 }
 
-export async function launchElectronApp(): Promise<ElectronApplication> {
-  return electron.launch(createLaunchConfig());
+export async function launchElectronApp(options?: LaunchElectronAppOptions): Promise<ElectronApplication> {
+  return electron.launch(createLaunchConfig(options));
 }
 
 async function waitForUsablePage(electronApp: ElectronApplication): Promise<Page> {
