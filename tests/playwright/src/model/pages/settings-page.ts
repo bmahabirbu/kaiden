@@ -42,6 +42,7 @@ export class SettingsPage extends BasePage {
   readonly skillsTab: Locator;
   readonly secretVaultTab: Locator;
   readonly preferencesTab: Locator;
+  readonly gatewaysTab: Locator;
   private readonly tabs: Locator[];
 
   constructor(page: Page) {
@@ -56,6 +57,7 @@ export class SettingsPage extends BasePage {
     this.skillsTab = sidebar.getByRole('link', { name: 'Skills' });
     this.secretVaultTab = sidebar.getByRole('link', { name: 'Secret Vault' });
     this.preferencesTab = sidebar.getByRole('link', { name: 'Preferences' });
+    this.gatewaysTab = sidebar.getByRole('link', { name: 'Gateways' });
     this.tabs = [
       this.resourcesTab,
       this.cliTab,

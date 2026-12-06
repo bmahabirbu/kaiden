@@ -34,6 +34,7 @@ import { AgentSandboxTerminalPage } from '/@/model/pages/agent-sandbox-terminal-
 import { AgentSandboxesPage } from '/@/model/pages/agent-sandboxes-page';
 import { ExtensionsPage } from '/@/model/pages/extensions-page';
 import { KnowledgePage } from '/@/model/pages/knowledge-page';
+import { SettingsGatewaysPage } from '/@/model/pages/settings-gateways-tab-page';
 import { SettingsMcpPage } from '/@/model/pages/settings-mcp-tab-page';
 import { SettingsPage } from '/@/model/pages/settings-page';
 import { SettingsSkillsPage } from '/@/model/pages/settings-skills-tab-page';
@@ -53,6 +54,7 @@ export interface DemoPages {
   agentSandboxCreatePage: AgentSandboxCreatePage;
   agentSandboxTerminalPage: AgentSandboxTerminalPage;
   knowledgePage: KnowledgePage;
+  gatewaysPage: SettingsGatewaysPage;
 }
 
 const PRODUCT_FILE = resolve(dirname(fileURLToPath(import.meta.url)), '../../product.json');
@@ -84,5 +86,6 @@ export const app: DemoApp<DemoPages> = {
     agentSandboxCreatePage: new AgentSandboxCreatePage(page),
     agentSandboxTerminalPage: new AgentSandboxTerminalPage(page),
     knowledgePage: new KnowledgePage(page),
+    gatewaysPage: new SettingsGatewaysPage(page),
   }),
 };
