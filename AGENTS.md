@@ -121,6 +121,8 @@ For detailed Playwright E2E testing guidance (Page Object Model, fixtures, locat
 
 For UI component development guidelines (color-registry usage, Icon component, reusable components), see `.agents/skills/ui-components/` and `CODE-GUIDELINES.md`.
 
+For narrated tutorial videos of Kaiden (writing a demo script, turning a draft into one, recording, reviewing and fixing demos in `tests/demos`), see `.agents/skills/demo-video/`.
+
 ### Code Quality
 
 ```bash

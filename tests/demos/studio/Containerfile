@@ -1,0 +1,58 @@
+# Copyright (C) 2026 Red Hat, Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# SPDX-License-Identifier: Apache-2.0
+
+# The demo studio: everything that turns a recording into a video (ffmpeg, the Kokoro voice
+# model, a headless browser for the overlays), and nothing about the application recorded.
+# Its build context is this folder:
+#   podman build -t demo-studio -f tests/demos/studio/Containerfile tests/demos/studio
+# Run it with the scripts, the recordings and the narration cache mounted:
+#   podman run --rm -v ./demos:/work/demos -v ./out:/work/out -v ./.cache:/work/cache demo-studio build
+
+FROM docker.io/library/node:24-bookworm-slim
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+
+# ffmpeg for editing, and the fonts the overlays are set in.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ffmpeg fonts-inter fonts-noto-core ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /studio
+
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --no-fund --no-audit
+
+# The headless browser that draws subtitles, labels and the end card, with its system libraries.
+RUN npx playwright install --with-deps --only-shell chromium
+
+# Bake the voice model into the image, and speak once, so runs are offline and identical.
+RUN node --input-type=module -e "\
+    import { KokoroTTS } from 'kokoro-js'; \
+    const tts = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', { dtype: 'q8', device: 'cpu' }); \
+    await tts.generate('Ready.', { voice: 'af_heart' }); \
+    console.log('Kokoro model cached');"
+
+COPY src ./src
+
+ENV DEMO_DEMOS_DIR=/work/demos \
+    DEMO_OUT_DIR=/work/out \
+    DEMO_CACHE_DIR=/work/cache \
+    DEMO_PRONUNCIATIONS=/work/pronunciations.json
+
+WORKDIR /work
+ENTRYPOINT ["node", "/studio/src/cli.ts"]
+CMD ["build"]

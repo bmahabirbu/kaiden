@@ -1,0 +1,17 @@
+{
+  "name": "demo-studio",
+  "version": "0.1.0",
+  "description": "Turns a recording of an Electron application and a narration script into a narrated, subtitled video",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "studio": "node src/cli.ts"
+  },
+  "dependencies": {
+    "kokoro-js": "1.2.1",
+    "playwright": "1.57.0"
+  },
+  "devDependencies": {
+    "vitest": "^4.0.10"
+  }
+}

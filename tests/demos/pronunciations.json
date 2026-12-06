@@ -1,0 +1,13 @@
+{
+  "_comment": "Whole-word respellings applied before speech, never to subtitles. Keys are case-insensitive.",
+  "kubectl": "kube control",
+  "Podman": "pod man",
+  "YAML": "yammel",
+  "MCP": "M C P",
+  "LLM": "L L M",
+  "CLI": "C L I",
+  "SKILL.md": "skill dot M D",
+  "PyPI": "pie P I",
+  "npm": "N P M",
+  "OpenCode": "Open Code"
+}

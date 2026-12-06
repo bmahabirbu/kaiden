@@ -73,6 +73,8 @@
     "test:e2e:pde2e:sandboxes:copilot": "pnpm run test:e2e:pde2e:install && pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/pde2e/run-with-test-secrets.ps1 test:e2e:sandboxes:copilot",
     "test:e2e:pde2e:sandboxes:filesystem-network": "pnpm run test:e2e:pde2e:install && pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/pde2e/run-with-test-secrets.ps1 test:e2e:sandboxes:filesystem-network",
     "test:e2e:report": "npx playwright show-report tests/playwright/output/tests",
+    "demo": "node tests/demos/src/cli.ts",
+    "test:demos": "vitest --run --project=demos",
     "test:main": "vitest --run --project=main --passWithNoTests",
     "test:preload": "vitest --run --project=preload --passWithNoTests",
     "test:preload-webview": "vitest --run --project=preload-webview",

@@ -50,6 +50,7 @@ const TYPESCRIPT_PROJECTS = [
   './extensions/*/tsconfig.json',
   './extensions/*/packages/*/tsconfig.json',
   './tests/playwright/tsconfig.json',
+  './tests/demos/tsconfig.json',
 ];
 
 export default [
@@ -356,6 +357,15 @@ export default [
       // The sonarjs/no-unused-collection rule has a bug when analyzing Svelte files with reactive statements ($webviews)
       // causing "Cannot read properties of null (reading 'type')" error during linting
       'sonarjs/no-unused-collection': 'off',
+    },
+  },
+
+  {
+    // Demo scripts type their project folder on camera, so it must be a shared path with no user
+    // name in it (and one the Podman machine can mount); each run's setup recreates it.
+    files: ['tests/demos/demos/**'],
+    rules: {
+      'sonarjs/publicly-writable-directories': 'off',
     },
   },
 

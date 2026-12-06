@@ -5,6 +5,7 @@ packages:
   - 'extensions/*/packages/*'
   - 'scripts'
   - 'tests/playwright'
+  - 'tests/demos'
 onlyBuiltDependencies:
   - '@biomejs/biome'
   - core-js
