@@ -221,8 +221,9 @@ export function buildEdl(
 
   events.events.forEach((event, index) => {
     // Segments run back to back: the small gap before the next step belongs to this one.
+    // Not after start-up: what follows it, up to the first step, is the sync marker.
     const srcIn = event.start;
-    const srcOut = events.events[index + 1]?.start ?? event.end;
+    const srcOut = event.id === STARTUP_STEP_ID ? event.end : (events.events[index + 1]?.start ?? event.end);
     const clip = clips.get(event.id);
 
     if (event.type === 'show') {

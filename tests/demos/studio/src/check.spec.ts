@@ -75,6 +75,16 @@ describe('plainChecks', () => {
     });
   });
 
+  test('the sync marker showing in the video is an error that says when', () => {
+    const checks = plainChecks(edl(clean), 30, -20, [{ start: 26.4, end: 29.5 }]);
+
+    expect(check(checks, 'no sync marker')).toMatchObject({
+      passed: false,
+      severity: 'error',
+      detail: 'the magenta sync square shows at 26.4–29.5s',
+    });
+  });
+
   test('overlapping narration is an error', () => {
     const checks = plainChecks(edl([segment('a', 0, [line(0.5, 3)]), segment('b', 2, [line(2, 1)])]), 30, -20);
 

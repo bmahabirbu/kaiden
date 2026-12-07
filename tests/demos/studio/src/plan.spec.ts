@@ -190,6 +190,15 @@ describe('buildEdl', () => {
     expect(Math.abs(edl.totalSeconds * VIDEO.fps - Math.round(edl.totalSeconds * VIDEO.fps))).toBeLessThan(0.05);
   });
 
+  test('start-up stops at its own end: the stretch up to the first step shows the sync marker', () => {
+    const gap = events([{ ...OPEN, start: 2.6, end: 6, cue: 3.4, click: 3.6 }]);
+
+    const edl = buildEdl(OPEN_DEMO, gap, OPEN_VOICE, [], []);
+
+    expect(edl.segments[0]).toMatchObject({ id: 'startup', srcIn: 0, srcOut: 2 });
+    expect(edl.segments[1]).toMatchObject({ id: 'open', srcIn: 2.6 });
+  });
+
   test('carries the target only when the script sets one', () => {
     expect(buildEdl(OPEN_DEMO, events([OPEN]), OPEN_VOICE, [], []).targetSeconds).toBeUndefined();
     const timed = demo(OPEN_DEMO.steps, 30);

@@ -31,6 +31,7 @@ import { join } from 'node:path';
 
 import { DEMOS_DIR, type EdlFile, outDir, probeDuration, readJson, run, writeJson } from './project.ts';
 import { videoBaseName } from './render.ts';
+import { findSyncMarkers, type MarkerSpan } from './sync.ts';
 
 export const MAX_SILENCE_SECONDS = 3;
 /** A frame frozen for longer than this while a line plays is worth a second look. */
@@ -97,8 +98,21 @@ function approvedFile(name: string): string {
   return join(DEMOS_DIR, `${name}.approved.json`);
 }
 
-export function plainChecks(edl: EdlFile, actualSeconds: number, meanVolumeDb?: number): CheckResult[] {
+export function plainChecks(
+  edl: EdlFile,
+  actualSeconds: number,
+  meanVolumeDb?: number,
+  markers: MarkerSpan[] = [],
+): CheckResult[] {
   const checks: CheckResult[] = [];
+  // The recorder's sync marker is for the studio only: a cut that lets it through is a bug.
+  const shown = markers.map(span => `${span.start.toFixed(1)}–${span.end.toFixed(1)}s`).join(', ');
+  checks.push({
+    name: 'no sync marker in the video',
+    severity: 'error',
+    passed: markers.length === 0,
+    detail: markers.length ? `the magenta sync square shows at ${shown}` : 'ok',
+  });
   if (edl.targetSeconds !== undefined) {
     const low = edl.targetSeconds * (1 - LENGTH_TOLERANCE);
     const high = edl.targetSeconds * (1 + LENGTH_TOLERANCE);
@@ -223,7 +237,12 @@ export async function checkDemo(name: string): Promise<QaFile> {
   const edl = await readJson<EdlFile>(join(dir, 'edl.json'));
   const video = `${videoBaseName(edl)}.mp4`;
   const videoPath = join(dir, video);
-  const checks = plainChecks(edl, await probeDuration(videoPath), await meanVolume(videoPath));
+  const checks = plainChecks(
+    edl,
+    await probeDuration(videoPath),
+    await meanVolume(videoPath),
+    await findSyncMarkers(videoPath),
+  );
 
   const approved = existsSync(approvedFile(name)) ? await readJson<FingerprintFile>(approvedFile(name)) : undefined;
   const qaDir = join(dir, 'qa');
