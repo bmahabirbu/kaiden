@@ -444,7 +444,7 @@ describe('gateway state folder and credential store key', () => {
 
     const stateHome = spawnedStateHome();
     assert(stateHome);
-    expect(dirname(stateHome)).toBe(KAIDEN_STATE_DIRECTORY);
+    expect(dirname(stateHome)).toBe(join(KAIDEN_STATE_DIRECTORY));
     expect(stateHome).not.toBe(join(KAIDEN_STATE_DIRECTORY, '81cbc66b'));
   });
 
@@ -459,7 +459,7 @@ describe('gateway state folder and credential store key', () => {
 
     const stateHome = spawnedStateHome();
     assert(stateHome);
-    expect(dirname(stateHome)).toBe(KAIDEN_STATE_DIRECTORY);
+    expect(dirname(stateHome)).toBe(join(KAIDEN_STATE_DIRECTORY));
     expect(basename(stateHome)).toMatch(/^[0-9a-f]{8}$/);
   });
 });
