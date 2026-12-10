@@ -31,4 +31,11 @@ export interface Directories {
   getSemanticRoutersDirectory(): string;
   getAgentWorkspacesConfigDirectory(): string;
   getAcpSessionsDirectory(): string;
+  /**
+   * A short folder for state that holds Unix sockets, whose paths are limited to about 104 bytes.
+   * It is `~/.local/state/<product>` under the real home folder on every platform, including
+   * Flatpak, where `XDG_STATE_HOME` and the data folder are under the long `~/.var/app/<app id>`
+   * (Kaiden can write it there because the Flatpak build has `--filesystem=home`).
+   */
+  getStateDirectory(): string;
 }
