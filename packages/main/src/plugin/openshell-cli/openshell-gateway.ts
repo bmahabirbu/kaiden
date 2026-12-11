@@ -52,6 +52,7 @@ import {
 } from '/@api/openshell-gateway-info.js';
 
 import gatewayConfigTemplate from './openshell-gateway.toml.template?raw';
+import credentialStorageTemplate from './openshell-gateway-credential-storage.toml.template?raw';
 
 const DEFAULT_PORT = 29670;
 const DEFAULT_BIND_ADDRESS = '127.0.0.1';
@@ -66,6 +67,10 @@ const GATEWAY_LOG_FILENAME = 'gateway.log';
 const GATEWAY_PID_FILENAME = 'gateway.pid';
 const GATEWAY_CONFIG_FILENAME = 'gateway.toml';
 const VM_DRIVER_STATE_FOLDER = 'state';
+// XDG_STATE_HOME of gateways started by earlier Kaiden versions, inside the gateway storage folder.
+const LEGACY_XDG_STATE_FOLDER = 'state';
+// OpenShell's default credential store key path, relative to XDG_STATE_HOME.
+const CREDENTIAL_KEY_PATH_SEGMENTS = ['openshell', 'gateway', 'credentials', 'key-encryption-key.bin'];
 const DEFAULT_GATEWAY_NAME = KAIDEN_LOCAL_GATEWAY_NAME;
 
 const GatewayConfigSchema = z.object({
@@ -79,6 +84,14 @@ const GatewayConfigSchema = z.object({
       }),
     ),
   }),
+});
+
+const CredentialStorageConfigSchema = z.object({
+  openshell: z
+    .object({
+      gateway: z.object({ credential_storage: z.record(z.string(), z.unknown()).optional() }).optional(),
+    })
+    .optional(),
 });
 
 export interface DeleteGatewayResult {
@@ -571,6 +584,8 @@ export class OpenshellGateway implements IAsyncDisposable {
     gatewayBookkeeping.bindAddress = url.hostname;
     const storageDirectory = this.getGatewayStorageDirectory(name);
     const configPath = join(storageDirectory, GATEWAY_CONFIG_FILENAME);
+    const credentialKeyPinned = await this.pinCredentialKeyPath(name, configPath, storageDirectory);
+    signal.throwIfAborted();
     const { gatewayProcess, processState } = await this.spawnCreatedGateway(
       name,
       binaryPath,
@@ -579,6 +594,7 @@ export class OpenshellGateway implements IAsyncDisposable {
       gatewayBookkeeping,
       'a',
       signal,
+      credentialKeyPinned,
     );
     try {
       await this.waitForIndependentGateway(gatewayProcess, name, processState, signal);
@@ -633,6 +649,7 @@ export class OpenshellGateway implements IAsyncDisposable {
     gateway: GatewayBookkeeping,
     logFlags: 'a' | 'w',
     signal: AbortSignal,
+    credentialKeyPinned = true,
   ): Promise<{ gatewayProcess: ChildProcess; processState: { spawnError?: Error } }> {
     const args = this.buildArgs(true, configPath, storageDirectory, gateway);
     const logFile = await open(join(storageDirectory, GATEWAY_LOG_FILENAME), logFlags);
@@ -643,7 +660,7 @@ export class OpenshellGateway implements IAsyncDisposable {
       gatewayProcess = spawn(binaryPath, args, {
         stdio: ['ignore', logFile.fd, logFile.fd],
         detached: false,
-        env: this.getGatewayEnvironment(binaryPath, storageDirectory),
+        env: this.getGatewayEnvironment(binaryPath, this.getGatewayStateHome(name, credentialKeyPinned)),
       });
       gatewayProcess.once('error', err => (processState.spawnError = err));
       this.trackGatewayProcess(name, gatewayProcess);
@@ -658,9 +675,9 @@ export class OpenshellGateway implements IAsyncDisposable {
     return isMac() || isLinux() ? 'vm' : 'podman';
   }
 
-  private getGatewayEnvironment(binaryPath: string, storageDirectory: string): NodeJS.ProcessEnv {
+  private getGatewayEnvironment(binaryPath: string, stateHome: string): NodeJS.ProcessEnv {
     const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: '1' };
-    env['XDG_STATE_HOME'] = join(storageDirectory, 'state');
+    env['XDG_STATE_HOME'] = stateHome;
     if (isMac() || isLinux()) {
       // The VM driver finds the bundled e2fsprogs wrappers through PATH.
       env['PATH'] = [dirname(binaryPath), env['PATH']].filter(Boolean).join(delimiter);
@@ -819,7 +836,11 @@ export class OpenshellGateway implements IAsyncDisposable {
     const gatewayProcess = spawn(binaryPath, args, {
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: false,
-      env: this.getGatewayEnvironment(binaryPath, this.getGatewayStorageDirectory(DEFAULT_GATEWAY_NAME)),
+      // Without a config the credential store key is not pinned.
+      env: this.getGatewayEnvironment(
+        binaryPath,
+        this.getGatewayStateHome(DEFAULT_GATEWAY_NAME, configPath !== undefined),
+      ),
     });
     this.trackGatewayProcess(DEFAULT_GATEWAY_NAME, gatewayProcess);
 
@@ -1009,6 +1030,7 @@ export class OpenshellGateway implements IAsyncDisposable {
       if (vmStateDirectory) {
         await rm(vmStateDirectory, { recursive: true, force: true });
       }
+      await rm(this.getGatewayStateHome(name), { recursive: true, force: true });
       await this.removeGatewayStorage(name);
       await this.gatewayManager.deleteGateway(name);
       if (name !== DEFAULT_GATEWAY_NAME) {
@@ -1327,15 +1349,20 @@ export class OpenshellGateway implements IAsyncDisposable {
       const configPath = join(storageDirectory, GATEWAY_CONFIG_FILENAME);
       await mkdir(storageDirectory, { recursive: true });
       await this.generateCerts(binaryPath, storageDirectory, signal);
-      const config = Mustache.render(gatewayConfigTemplate, {
-        supervisorImage: image,
-        supportsContainerSettings: driver !== 'vm',
-        vmStateDir: this.getVmDriverStateDirectory(DEFAULT_GATEWAY_NAME, driver),
-        vmSandboxIdentity: this.getVmSandboxIdentity(driver),
-        gatewayDir: storageDirectory,
-        q: '"',
-        driver,
-      });
+      const config = Mustache.render(
+        gatewayConfigTemplate,
+        {
+          supervisorImage: image,
+          supportsContainerSettings: driver !== 'vm',
+          vmStateDir: this.getVmDriverStateDirectory(DEFAULT_GATEWAY_NAME, driver),
+          vmSandboxIdentity: this.getVmSandboxIdentity(driver),
+          gatewayDir: storageDirectory,
+          credentialKeyPath: this.getCredentialKeyPath(storageDirectory),
+          q: '"',
+          driver,
+        },
+        { credentialStorage: credentialStorageTemplate },
+      );
 
       signal.throwIfAborted();
       await writeFile(configPath, config, 'utf-8');
@@ -1459,6 +1486,60 @@ export class OpenshellGateway implements IAsyncDisposable {
   }
 
   /**
+   * The gateway's XDG_STATE_HOME. OpenShell binds the Podman and Docker driver sockets at
+   * `$XDG_STATE_HOME/openshell/run/<driver>/<6 chars>/driver.sock`, and Unix socket paths are limited
+   * to about 104 bytes, so it is a short folder outside the data folder (which is long under Flatpak).
+   * The hash covers the data folder so instances with different data folders don't share it.
+   *
+   * When the credential store key is not pinned in gateway.toml, OpenShell looks for it under
+   * XDG_STATE_HOME, so the folder earlier Kaiden versions used is kept to keep saved credentials readable.
+   */
+  private getGatewayStateHome(name: string, credentialKeyPinned = true): string {
+    if (!credentialKeyPinned) {
+      return join(this.getGatewayStorageDirectory(name), LEGACY_XDG_STATE_FOLDER);
+    }
+    const hash = createHash('sha256').update(`${this.directories.getDataDirectory()}\0${name}`).digest('hex');
+    return join(this.directories.getStateDirectory(), hash.slice(0, 8));
+  }
+
+  /** Where OpenShell kept the credential store key under the XDG_STATE_HOME of earlier Kaiden versions. */
+  private getCredentialKeyPath(storageDirectory: string): string {
+    return join(storageDirectory, LEGACY_XDG_STATE_FOLDER, ...CREDENTIAL_KEY_PATH_SEGMENTS);
+  }
+
+  /**
+   * A created gateway's gateway.toml is only written when the gateway is created, so one created
+   * before the credential store key was pinned has no `credential_storage` table. Add it before
+   * starting, otherwise OpenShell would create a new key under the new XDG_STATE_HOME and could no
+   * longer read the saved credentials.
+   *
+   * Returns whether gateway.toml sets the credential storage, so the caller knows which
+   * XDG_STATE_HOME keeps the key readable.
+   */
+  private async pinCredentialKeyPath(name: string, configPath: string, storageDirectory: string): Promise<boolean> {
+    try {
+      const content = await readFile(configPath, 'utf-8');
+      const config = CredentialStorageConfigSchema.parse(parseToml(content));
+      if (config.openshell?.gateway?.credential_storage !== undefined) {
+        return true;
+      }
+      const section = Mustache.render(credentialStorageTemplate, {
+        credentialKeyPath: this.getCredentialKeyPath(storageDirectory),
+      });
+      const separator = content.endsWith('\n') ? '\n' : '\n\n';
+      await writeFile(configPath, `${content}${separator}${section}`, 'utf-8');
+      console.log(`[openshell-gateway] pinned the credential store key path of "${name}" in ${configPath}`);
+      return true;
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.warn(
+        `[openshell-gateway] unable to pin the credential store key path of "${name}" in ${configPath}, keeping its previous state folder: ${message}`,
+      );
+      return false;
+    }
+  }
+
+  /**
    * On Linux with a non-root gateway, a VM sandbox can only create files in a read-write bind
    * mount when its UID/GID match the gateway user's, so new VM sandboxes run as that user.
    */
@@ -1508,15 +1589,20 @@ export class OpenshellGateway implements IAsyncDisposable {
     signal.throwIfAborted();
     await writeFile(
       configPath,
-      Mustache.render(gatewayConfigTemplate, {
-        supervisorImage,
-        supportsContainerSettings: driver !== 'vm',
-        vmStateDir: this.getVmDriverStateDirectory(name, driver),
-        vmSandboxIdentity: this.getVmSandboxIdentity(driver),
-        gatewayDir: storageDirectory,
-        q: '"',
-        driver,
-      }),
+      Mustache.render(
+        gatewayConfigTemplate,
+        {
+          supervisorImage,
+          supportsContainerSettings: driver !== 'vm',
+          vmStateDir: this.getVmDriverStateDirectory(name, driver),
+          vmSandboxIdentity: this.getVmSandboxIdentity(driver),
+          gatewayDir: storageDirectory,
+          credentialKeyPath: this.getCredentialKeyPath(storageDirectory),
+          q: '"',
+          driver,
+        },
+        { credentialStorage: credentialStorageTemplate },
+      ),
       'utf-8',
     );
     return configPath;
